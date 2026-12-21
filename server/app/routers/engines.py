@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from app.database import get_db
 from app.models.engine import EngineCreate, EngineUpdate
 from app.engines.registry import list_engine_types, build_engine
+from app.engines.twitter_engine import TwitterSourceRetired
 from app.pipeline.orchestrator import process_batch
 from app.config import settings
 
@@ -226,7 +227,10 @@ async def trigger_engine(engine_id: str, db=Depends(get_db)):
         raise HTTPException(status_code=400, detail=f"Unknown engine type: {engine_doc['engine_type']}")
 
     # Fetch posts
-    posts = await engine.fetch(keywords)
+    try:
+        posts = await engine.fetch(keywords)
+    except TwitterSourceRetired as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     inserted = 0
     for post in posts:
         try:
