@@ -17,6 +17,7 @@ async def _run_scheduled_engines():
     try:
         from app.database import get_db
         from app.engines.registry import build_engine
+        from app.engines.twitter_engine import TwitterSourceRetired
         from app.pipeline.orchestrator import process_batch
 
         db = get_db()
@@ -51,7 +52,15 @@ async def _run_scheduled_engines():
             if not engine:
                 continue
 
-            posts = await engine.fetch(keywords)
+            try:
+                posts = await engine.fetch(keywords)
+            except TwitterSourceRetired as exc:
+                # Keep the configured interval, but skip analysis and run the next engine.
+                print(f"[Scheduler] {exc}")
+                await db["engines"].update_one(
+                    {"_id": engine_doc["_id"]}, {"$set": {"last_run": now}}
+                )
+                continue
             for post in posts:
                 try:
                     await db["raw_posts"].insert_one(post.model_dump(exclude={"id"}))
